@@ -1,0 +1,127 @@
+name: PR checks
+
+# Runs on every pull request event listed below.
+# - tests: unit tests for the app, on every trigger (including each push).
+# - review: the AI reviewer, only for a PR into a week-* branch when it is opened,
+#   reopened or marked ready. It posts review.md as a PR comment and fails the job
+#   unless the verdict is OK.
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Runs the app's unit tests (CLAUDE.md › Commands). Unit tests need no .env or database.
+  # If app/package.json does not exist yet, the install and test steps are skipped with a notice.
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the PR merge commit
+        uses: actions/checkout@v4
+
+      - name: Check whether the app exists
+        id: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f app/package.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Unit tests skipped: there is no app/package.json yet."
+          fi
+
+      - name: Set up Node.js
+        if: steps.app.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        if: steps.app.outputs.exists == 'true'
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+
+      - name: Run unit tests
+        if: steps.app.outputs.exists == 'true'
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test
+
+  # Runs the AI reviewer (.claude/skills/review-pr/SKILL.md) against the PR.
+  # It checks out the TARGET branch, not the PR head, so the PR under review cannot
+  # change the skill or the checklist. The workflow, not the model, posts the comment,
+  # and the job fails unless review.md starts with "## Verdict: OK".
+  review:
+    if: startsWith(github.base_ref, 'week-') && github.event.action != 'synchronize'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+
+      - name: Save the PR diff and info
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh pr diff "$PR" --repo "$REPO" > pr.diff
+          gh pr view "$PR" --repo "$REPO" --json title,body,headRefName,baseRefName,commits > pr-info.md
+
+      - name: Run the AI reviewer
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.OPENROUTER_API_KEY }}
+          prompt: "/review-pr"
+          claude_args: "--model anthropic/claude-haiku-5.5 --max-turns 15 --allowedTools Read,Grep,Glob,Write --disallowedTools Bash,Edit,WebFetch,WebSearch"
+        env:
+          ANTHROPIC_BASE_URL: https://openrouter.ai/api
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.OPENROUTER_API_KEY }}
+          ANTHROPIC_DEFAULT_HAIKU_MODEL: anthropic/claude-haiku-5.5
+
+      - name: Post the review as a PR comment
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ ! -f review.md ]; then
+            printf '%s\n' '## Verdict: NOT OK' '' 'The reviewer produced no review.md.' > review.md
+          fi
+          gh pr comment "$PR" --repo "$REPO" --body-file review.md
+
+      - name: Pass only when the verdict is OK
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f review.md ] && [ "$(head -n 1 review.md)" = "## Verdict: OK" ]; then
+            exit 0
+          fi
+          echo "::error::Reviewer verdict is NOT OK or missing"
+          exit 1
