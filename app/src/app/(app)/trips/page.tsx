@@ -6,7 +6,7 @@ import { TripsList } from "./trips-list";
 export default function TripsPage() {
   return (
     <main>
-      <h1>Trips</h1>
+      <h1>Trips!</h1>
       <TripsList />
     </main>
   );
