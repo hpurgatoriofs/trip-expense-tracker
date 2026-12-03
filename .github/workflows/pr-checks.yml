@@ -95,7 +95,7 @@ jobs:
         with:
           anthropic_api_key: ${{ secrets.OPENROUTER_API_KEY }}
           prompt: "/review-pr"
-          claude_args: "--model anthropic/claude-haiku-5.5 --max-turns 15 --allowedTools Read,Grep,Glob,Write --disallowedTools Bash,Edit,WebFetch,WebSearch"
+          claude_args: "--model anthropic/claude-haiku-5.5 --max-turns 30 --allowedTools Read,Grep,Glob,Write --disallowedTools Bash,Edit,WebFetch,WebSearch"
         env:
           ANTHROPIC_BASE_URL: https://openrouter.ai/api
           ANTHROPIC_AUTH_TOKEN: ${{ secrets.OPENROUTER_API_KEY }}
