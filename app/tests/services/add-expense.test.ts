@@ -95,6 +95,7 @@ describe("addExpense", () => {
       expect(result.expense.amountCents).toBe(1250);
       expect(result.expense.payerId).toBe("sam");
       expect(result.expense.createdAt).toEqual(FIXED_NOW);
+      expect(result.payerName).toBe("Sam");
     }
     expect(expenses.writeCount).toBe(1);
     const stored = storedOnTrip(expenses, "trip-a");

@@ -1,14 +1,17 @@
-// Real dependencies for the trip and people routes (F2.R5, F2.R11, F3.R11). Built once, on first use, so
-// that importing this module does not open the database or read the environment. Only the route
-// handlers import it.
+// Real dependencies for the trip, people and expense routes (F2.R5, F2.R11, F3.R11, F4.R14).
+// Built once, on first use, so that importing this module does not open the database or read the
+// environment. Only the route handlers import it.
 
 import { createIronSessionStore } from "@/auth/iron-session-store";
-import { createPersonUsage } from "@/db/person-usage";
+import { createExpenseStore } from "@/db/expense-store";
+import { createExpenseUsage } from "@/db/expense-usage";
 import { getDb } from "@/db/client";
 import { createPersonStore } from "@/db/person-store";
 import { createTripStore } from "@/db/trip-store";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
+import { makePersonUsage } from "@/services/person-usage";
+import type { ExpenseStore } from "@/ports/expense-store";
 import type { Logger } from "@/ports/logger";
 import type { PersonStore } from "@/ports/person-store";
 import type { PersonUsage } from "@/ports/person-usage";
@@ -27,22 +30,30 @@ export type TripDeps = {
 
 export type PeopleDeps = TripDeps & {
   people: PersonStore;
-  /** The "is this person in use?" check that blocks removal (F3.R9). */
+  /** The "is this person in use?" check that blocks removal (F3.R9, F4.AC19). */
   usage: PersonUsage;
 };
 
-let appDeps: PeopleDeps | undefined;
+export type ExpenseDeps = PeopleDeps & {
+  expenses: ExpenseStore;
+};
 
-// One object serves both the trip and the people routes, so the session store and the database
+let appDeps: ExpenseDeps | undefined;
+
+// One object serves the trip, people and expense routes, so the session store and the database
 // handle are created once.
-function buildDeps(): PeopleDeps {
+function buildDeps(): ExpenseDeps {
   if (!appDeps) {
     const db = getDb();
+    const people = createPersonStore(db);
+    const expenses = createExpenseStore(db);
     appDeps = {
       session: createIronSessionStore(loadConfig()),
       trips: createTripStore(db),
-      people: createPersonStore(db),
-      usage: createPersonUsage(),
+      people,
+      expenses,
+      // F3's stub is replaced: a person is in use when an expense names them (F4.AC19).
+      usage: makePersonUsage({ expenses: createExpenseUsage(db) }),
       now: () => new Date(),
       newId: () => crypto.randomUUID(),
       logger,
@@ -56,5 +67,9 @@ export function getTripDeps(): TripDeps {
 }
 
 export function getPeopleDeps(): PeopleDeps {
+  return buildDeps();
+}
+
+export function getExpenseDeps(): ExpenseDeps {
   return buildDeps();
 }

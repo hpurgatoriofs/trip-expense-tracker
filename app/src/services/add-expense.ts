@@ -44,7 +44,7 @@ export type AddExpenseErrorCode =
   | AmountErrorCode;
 
 export type AddExpenseResult =
-  | { ok: true; expense: ExpenseRecord }
+  | { ok: true; expense: ExpenseRecord; payerName: string }
   | { ok: false; error: AddExpenseErrorCode };
 
 /**
@@ -54,7 +54,8 @@ export type AddExpenseResult =
  * every participant. Shares are split equally between the participants in trip order, so the oldest
  * participants take the leftover cents. A payer need not be a participant. A missing or another user's
  * trip returns not_found. A throw from either store returns internal. The description and the amount
- * are never logged; the log line carries the ids only.
+ * are never logged; the log line carries the ids only. A success also returns the payer's name, taken
+ * from the trip's people list that was already read, so the route needs no second lookup.
  */
 export async function addExpense(deps: AddExpenseDeps, input: AddExpenseInput): Promise<AddExpenseResult> {
   const auth = await requireUser({ session: deps.session, now: deps.now });
@@ -110,6 +111,8 @@ export async function addExpense(deps: AddExpenseDeps, input: AddExpenseInput): 
   if (!everyoneOnTrip) {
     return { ok: false, error: "person_not_on_trip" };
   }
+  // The payer is on the trip (checked above), so the name comes from the people already read.
+  const payerName = found.find((person) => person.id === payerId)?.name ?? "";
 
   // Participants in trip order (oldest first), so the leftover cents go to the earliest-added.
   const participantIds = sortOldestFirst(found)
@@ -152,5 +155,5 @@ export async function addExpense(deps: AddExpenseDeps, input: AddExpenseInput): 
     { tripId: input.tripId, expenseId: result.expense.id, ownerId: auth.userId },
     "expense added",
   );
-  return { ok: true, expense: result.expense };
+  return { ok: true, expense: result.expense, payerName };
 }
