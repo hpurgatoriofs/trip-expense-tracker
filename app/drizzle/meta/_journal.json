@@ -15,6 +15,13 @@
       "when": 1795660310415,
       "tag": "0001_magenta_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796191167084,
+      "tag": "0002_mixed_talon",
+      "breakpoints": true
     }
   ]
 }
