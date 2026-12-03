@@ -46,7 +46,8 @@ export function parseAmountToCents(raw: unknown): ParseAmountResult {
     return fail("too_many_decimals");
   }
 
-  const cents = BigInt(whole + decimals.padEnd(2, "0"));
+  const digits = whole + decimals.padEnd(2, "0");
+  const cents = BigInt(digits);
 
   if (cents === BigInt(0)) {
     return fail("invalid_amount");
@@ -56,7 +57,9 @@ export function parseAmountToCents(raw: unknown): ParseAmountResult {
     return fail("amount_too_large");
   }
 
-  return { ok: true, cents: Number(cents) };
+  // Exact: the value is at most 100000000 (checked above), far below 2^53, so parseInt returns the
+  // same integer as the BigInt.
+  return { ok: true, cents: Number.parseInt(digits, 10) };
 }
 
 /**

@@ -7,6 +7,7 @@ import type { ExpenseRecord } from "@/ports/expense-store";
 import { getExpenseDeps } from "@/lib/deps";
 import { addExpense } from "@/services/add-expense";
 import { listExpenses } from "@/services/list-expenses";
+import { readExpenseBody } from "@/services/read-expense-body";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -23,20 +24,6 @@ function errorResponse(code: string, status: number, field?: ErrorField): Respon
 
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "unknown";
-}
-
-// Returns the JSON object body, or null when the body is not a JSON object.
-async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
-  let parsed: unknown;
-  try {
-    parsed = await request.json();
-  } catch {
-    return null;
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return null;
-  }
-  return parsed as Record<string, unknown>;
 }
 
 // The field each validation code sits next to (F4 API table). person_not_on_trip has no field.
@@ -78,13 +65,17 @@ export async function GET(_request: Request, { params }: RouteContext): Promise<
 }
 
 export async function POST(request: Request, { params }: RouteContext): Promise<Response> {
-  const body = await readJsonObject(request);
-  if (body === null) {
-    return errorResponse("invalid_body", 400);
-  }
-
   const deps = getExpenseDeps();
   try {
+    // The session is checked before the body is read, so a logged-out request gets 401 whatever
+    // its body holds (F4.AC21).
+    const read = await readExpenseBody(deps, request);
+    if (!read.ok) {
+      if (read.error === "not_logged_in") return errorResponse(read.error, 401);
+      return errorResponse(read.error, 400);
+    }
+    const body = read.body;
+
     const { id } = await params;
     // The amount is passed on as sent (a string, or a JSON number that the service refuses), so it
     // never passes through a float here.
