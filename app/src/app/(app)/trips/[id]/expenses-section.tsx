@@ -6,9 +6,11 @@
 // Delete opens the native dialog; only a confirmed choice sends DELETE. A 404 on delete closes the
 // dialog and refreshes the list with no message. A failed delete keeps the row and shows the failure
 // copy. A 401 sends the user to the login page with the trip as the return target (F1.R9).
-// The Add expense form is added by a later task; this section only offers the control.
+// Add expense opens the form (add-expense-form.tsx). A saved expense is prepended to the list and the
+// form closes. The form is offered only when canAddExpense is true (F4.R15).
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AddExpenseForm, type PersonOption, type SavedExpense } from "./add-expense-form";
 import { DeleteExpenseDialog } from "./delete-expense-dialog";
 import {
   ADD_EXPENSE_BUTTON,
@@ -60,6 +62,14 @@ function isExpenseItem(value: unknown): value is Omit<ExpenseRow, "createdAt" | 
   );
 }
 
+function isPersonOption(value: unknown): value is PersonOption {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const candidate = value as Partial<Record<string, unknown>>;
+  return typeof candidate.id === "string" && typeof candidate.name === "string";
+}
+
 function redirectToLogin(tripId: string): void {
   window.location.assign(`/login?next=/trips/${encodeURIComponent(tripId)}`);
 }
@@ -86,9 +96,11 @@ async function getJson(url: string): Promise<JsonResult> {
   }
 }
 
+type LoadOutcome = { request: ListState; people: PersonOption[] };
+
 // Fetches the expenses and the people. Any failure, including the people, shows the failed state,
 // because the section cannot decide whether Add expense is offered without the people.
-async function fetchSection(tripId: string): Promise<ListState | "login"> {
+async function fetchSection(tripId: string): Promise<LoadOutcome | "login"> {
   const base = `/api/trips/${encodeURIComponent(tripId)}`;
   const [expenseResult, peopleResult] = await Promise.all([
     getJson(`${base}/expenses`),
@@ -97,8 +109,9 @@ async function fetchSection(tripId: string): Promise<ListState | "login"> {
   if (expenseResult.kind === "login" || peopleResult.kind === "login") {
     return "login";
   }
+  const failed: LoadOutcome = { request: "failed", people: [] };
   if (expenseResult.kind === "failed" || peopleResult.kind === "failed") {
-    return "failed";
+    return failed;
   }
 
   const expenseBody = expenseResult.body as { expenses?: unknown };
@@ -106,9 +119,10 @@ async function fetchSection(tripId: string): Promise<ListState | "login"> {
   if (
     !Array.isArray(expenseBody.expenses) ||
     !expenseBody.expenses.every(isExpenseItem) ||
-    !Array.isArray(peopleBody.people)
+    !Array.isArray(peopleBody.people) ||
+    !peopleBody.people.every(isPersonOption)
   ) {
-    return "failed";
+    return failed;
   }
 
   // The API already returns newest first. The position follows that order, so expenses added at the
@@ -119,7 +133,10 @@ async function fetchSection(tripId: string): Promise<ListState | "login"> {
     createdAt: item.addedAt,
     position: total - index,
   }));
-  return { status: "loaded", expenses, peopleCount: peopleBody.people.length };
+  return {
+    request: { status: "loaded", expenses, peopleCount: peopleBody.people.length },
+    people: peopleBody.people,
+  };
 }
 
 type DeleteOutcome = "deleted" | "gone" | "failed" | "login";
@@ -143,6 +160,8 @@ async function sendDelete(tripId: string, expenseId: string): Promise<DeleteOutc
 
 export function ExpensesSection({ tripId }: { tripId: string }) {
   const [request, setRequest] = useState<ListState>("loading");
+  const [people, setPeople] = useState<PersonOption[]>([]);
+  const [formOpen, setFormOpen] = useState(false);
 
   // Delete
   const [deleteTarget, setDeleteTarget] = useState<ExpenseRow | null>(null);
@@ -161,7 +180,8 @@ export function ExpensesSection({ tripId }: { tripId: string }) {
       redirectToLogin(tripId);
       return;
     }
-    setRequest(outcome);
+    setRequest(outcome.request);
+    setPeople(outcome.people);
   }, [tripId]);
 
   useEffect(() => {
@@ -174,6 +194,38 @@ export function ExpensesSection({ tripId }: { tripId: string }) {
   const showAdd = loaded !== null && canAddExpense(loaded.peopleCount);
   // The time zone of the user's browser, for display only (F4.R8).
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  // The saved expense goes to the top of the list (F4.R7). Its position is one above every row, so
+  // it stays first when two expenses share an added time.
+  function handleSaved(saved: SavedExpense) {
+    setRequest((previous) => {
+      if (typeof previous !== "object") {
+        return previous;
+      }
+      const top = previous.expenses.reduce((max, expense) => Math.max(max, expense.position), 0) + 1;
+      const row: ExpenseRow = {
+        id: saved.id,
+        description: saved.description,
+        amountCents: saved.amountCents,
+        payerName: saved.payerName,
+        addedAt: saved.addedAt,
+        createdAt: saved.addedAt,
+        position: top,
+      };
+      return {
+        status: "loaded",
+        expenses: [row, ...previous.expenses],
+        peopleCount: previous.peopleCount,
+      };
+    });
+    setFormOpen(false);
+    headingRef.current?.focus();
+  }
+
+  function closeForm() {
+    setFormOpen(false);
+    headingRef.current?.focus();
+  }
 
   function openDelete(expense: ExpenseRow, button: HTMLButtonElement) {
     returnFocusRef.current = button;
@@ -285,7 +337,20 @@ export function ExpensesSection({ tripId }: { tripId: string }) {
         </ul>
       ) : null}
 
-      {showAdd ? <button type="button">{ADD_EXPENSE_BUTTON}</button> : null}
+      {formOpen && loaded !== null ? (
+        <AddExpenseForm
+          tripId={tripId}
+          people={people}
+          onSaved={handleSaved}
+          onCancel={closeForm}
+        />
+      ) : null}
+
+      {showAdd && !formOpen ? (
+        <button type="button" onClick={() => setFormOpen(true)}>
+          {ADD_EXPENSE_BUTTON}
+        </button>
+      ) : null}
 
       <DeleteExpenseDialog
         dialogRef={dialogRef}
