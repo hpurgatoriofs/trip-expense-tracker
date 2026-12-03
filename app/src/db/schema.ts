@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 
 // Times are stored as ISO 8601 UTC text, for example 2026-11-19T10:00:00.000Z.
 // The email is stored lower-cased; the CHECK enforces it at the database level.
@@ -54,5 +54,58 @@ export const people = sqliteTable(
     unique("people_trip_name_key").on(table.tripId, table.nameKey),
     unique("people_trip_position").on(table.tripId, table.position),
     unique("people_trip_id").on(table.tripId, table.id),
+  ],
+);
+
+// An expense belongs to one trip and is removed with it (trip_id cascades, F4.R11, F2.R9).
+// payer_id references people(id) without cascade, so the database refuses to delete a
+// person who is a payer (F3.R9, F4.R13). amount_cents is whole cents, 1 to 100000000
+// (1,000,000.00, F4.AC5, F4.AC7). position orders expenses within a trip (F4.R7 tie-break).
+// Trip membership of the payer and participants is checked in the store (F4.R12).
+export const expenses = sqliteTable(
+  "expenses",
+  {
+    id: text("id").primaryKey(),
+    tripId: text("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    description: text("description").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    payerId: text("payer_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "no action" }),
+    position: integer("position").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    check("expenses_description_length", sql`length(${table.description}) BETWEEN 1 AND 100`),
+    check(
+      "expenses_amount_range",
+      sql`${table.amountCents} > 0 AND ${table.amountCents} <= 100000000`,
+    ),
+    unique("expenses_trip_position").on(table.tripId, table.position),
+    index("expenses_payer_id").on(table.payerId),
+  ],
+);
+
+// One row per person who shares an expense. expense_id cascades, so deleting an expense
+// removes its rows. person_id references people(id) without cascade (F3.R9). share_cents
+// is whole cents and never negative. The shares must add up to the expense amount; the
+// store checks that in its transaction.
+export const expenseParticipants = sqliteTable(
+  "expense_participants",
+  {
+    expenseId: text("expense_id")
+      .notNull()
+      .references(() => expenses.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "no action" }),
+    shareCents: integer("share_cents").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.expenseId, table.personId] }),
+    check("expense_participants_share_nonnegative", sql`${table.shareCents} >= 0`),
+    index("expense_participants_person_id").on(table.personId),
   ],
 );
