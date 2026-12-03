@@ -10,6 +10,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DeleteTripDialog } from "./delete-trip-dialog";
+import { ExpensesSection } from "./expenses-section";
+import { PeopleSection } from "./people-section";
 import {
   BACK_TO_TRIPS_BUTTON,
   DELETE_FAILED_MESSAGE,
@@ -197,6 +199,8 @@ export function TripPage({ tripId }: { tripId: string }) {
           onChoose={(choice) => void handleChoose(choice)}
           onClosed={handleClosed}
         />
+        <PeopleSection tripId={tripId} />
+        <ExpensesSection tripId={tripId} />
       </div>
     );
   }
