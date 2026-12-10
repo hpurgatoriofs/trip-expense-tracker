@@ -6,7 +6,8 @@ import { createIronSessionStore } from "@/auth/iron-session-store";
 import { createExpenseStore } from "@/db/expense-store";
 import { createExpenseUsage } from "@/db/expense-usage";
 import { getDb } from "@/db/client";
-import { createPaymentReader } from "@/db/payment-reader";
+import { createPaymentStore } from "@/db/payment-store";
+import { createPaymentUsage } from "@/db/payment-usage";
 import { createPersonStore } from "@/db/person-store";
 import { createTripStore } from "@/db/trip-store";
 import { loadConfig } from "@/lib/config";
@@ -15,6 +16,7 @@ import { makePersonUsage } from "@/services/person-usage";
 import type { ExpenseStore } from "@/ports/expense-store";
 import type { Logger } from "@/ports/logger";
 import type { PaymentReader } from "@/ports/payment-reader";
+import type { PaymentStore } from "@/ports/payment-store";
 import type { PersonStore } from "@/ports/person-store";
 import type { PersonUsage } from "@/ports/person-usage";
 import type { SessionStore } from "@/ports/session-store";
@@ -41,29 +43,30 @@ export type ExpenseDeps = PeopleDeps & {
 };
 
 export type BalanceDeps = ExpenseDeps & {
-  /** Read side only until F6 (F5.R12). */
   payments: PaymentReader;
 };
 
-let appDeps: BalanceDeps | undefined;
+export type PaymentDeps = BalanceDeps & { payments: PaymentStore };
 
-// One object serves the trip, people, expense and balance routes, so the session store and the
-// database handle are created once.
-function buildDeps(): BalanceDeps {
+let appDeps: PaymentDeps | undefined;
+
+// One object serves the trip, people, expense, balance and payment routes, so the session store and
+// the database handle are created once.
+function buildDeps(): PaymentDeps {
   if (!appDeps) {
     const db = getDb();
     const trips = createTripStore(db);
     const people = createPersonStore(db);
     const expenses = createExpenseStore(db);
+    const payments = createPaymentStore(db);
     appDeps = {
       session: createIronSessionStore(loadConfig()),
       trips,
       people,
       expenses,
-      // F5: returns no payments until F6 adds the payment store.
-      payments: createPaymentReader(trips),
-      // F3's stub is replaced: a person is in use when an expense names them (F4.AC19).
-      usage: makePersonUsage({ expenses: createExpenseUsage(db) }),
+      payments,
+      // A person is in use when an expense names them (F4.AC19) or a payment names them (F6).
+      usage: makePersonUsage({ expenses: createExpenseUsage(db), payments: createPaymentUsage(db) }),
       now: () => new Date(),
       newId: () => crypto.randomUUID(),
       logger,
@@ -85,5 +88,9 @@ export function getExpenseDeps(): ExpenseDeps {
 }
 
 export function getBalanceDeps(): BalanceDeps {
+  return buildDeps();
+}
+
+export function getPaymentDeps(): PaymentDeps {
   return buildDeps();
 }

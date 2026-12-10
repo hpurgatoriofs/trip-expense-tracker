@@ -13,6 +13,7 @@ import { BalancesSection } from "./balances-section";
 import { DeleteTripDialog } from "./delete-trip-dialog";
 import { ExpensesSection } from "./expenses-section";
 import { PeopleSection } from "./people-section";
+import { SettleUpSection } from "./settle-up-section";
 import {
   BACK_TO_TRIPS_BUTTON,
   DELETE_FAILED_MESSAGE,
@@ -206,6 +207,7 @@ export function TripPage({ tripId }: { tripId: string }) {
         <PeopleSection tripId={tripId} onChanged={handleChanged} />
         <ExpensesSection tripId={tripId} onChanged={handleChanged} />
         <BalancesSection tripId={tripId} version={version} />
+        <SettleUpSection tripId={tripId} version={version} onChanged={handleChanged} />
       </div>
     );
   }
