@@ -6,7 +6,8 @@ import { createIronSessionStore } from "@/auth/iron-session-store";
 import { createExpenseStore } from "@/db/expense-store";
 import { createExpenseUsage } from "@/db/expense-usage";
 import { getDb } from "@/db/client";
-import { createPaymentReader } from "@/db/payment-reader";
+import { createPaymentStore } from "@/db/payment-store";
+import { createPaymentUsage } from "@/db/payment-usage";
 import { createPersonStore } from "@/db/person-store";
 import { createTripStore } from "@/db/trip-store";
 import { loadConfig } from "@/lib/config";
@@ -41,7 +42,6 @@ export type ExpenseDeps = PeopleDeps & {
 };
 
 export type BalanceDeps = ExpenseDeps & {
-  /** Read side only until F6 (F5.R12). */
   payments: PaymentReader;
 };
 
@@ -55,16 +55,15 @@ function buildDeps(): BalanceDeps {
     const trips = createTripStore(db);
     const people = createPersonStore(db);
     const expenses = createExpenseStore(db);
+    const payments = createPaymentStore(db);
     appDeps = {
       session: createIronSessionStore(loadConfig()),
       trips,
       people,
       expenses,
-      // F5: returns no payments until F6 adds the payment store.
-      payments: createPaymentReader(trips),
-      // F3's stub is replaced: a person is in use when an expense names them (F4.AC19).
-      // F6.T6 bridge: no payments table until F6.T7/T8; F6.T9 replaces this with createPaymentUsage(db).
-      usage: makePersonUsage({ expenses: createExpenseUsage(db), payments: { isPersonInPayment: async () => false } }),
+      payments,
+      // A person is in use when an expense names them (F4.AC19) or a payment names them (F6).
+      usage: makePersonUsage({ expenses: createExpenseUsage(db), payments: createPaymentUsage(db) }),
       now: () => new Date(),
       newId: () => crypto.randomUUID(),
       logger,
