@@ -72,3 +72,21 @@ describe("formatCents", () => {
     expect(formatCents(99999900)).toBe("999,999.00");
   });
 });
+
+describe("formatCents for balance amounts (F5)", () => {
+  it("F5.AC1 formats 5000 cents as 50.00", () => {
+    expect(formatCents(5000)).toBe("50.00");
+  });
+
+  it("F5.AC3 formats 666 cents as 6.66", () => {
+    expect(formatCents(666)).toBe("6.66");
+  });
+
+  it("F5.AC1 formats 125000 cents as 1,250.00", () => {
+    expect(formatCents(125000)).toBe("1,250.00");
+  });
+
+  it("F5.AC1 formats zero as 0.00", () => {
+    expect(formatCents(0)).toBe("0.00");
+  });
+});
