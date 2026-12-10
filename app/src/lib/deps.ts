@@ -63,7 +63,8 @@ function buildDeps(): BalanceDeps {
       // F5: returns no payments until F6 adds the payment store.
       payments: createPaymentReader(trips),
       // F3's stub is replaced: a person is in use when an expense names them (F4.AC19).
-      usage: makePersonUsage({ expenses: createExpenseUsage(db) }),
+      // F6.T6 bridge: no payments table until F6.T7/T8; F6.T9 replaces this with createPaymentUsage(db).
+      usage: makePersonUsage({ expenses: createExpenseUsage(db), payments: { isPersonInPayment: async () => false } }),
       now: () => new Date(),
       newId: () => crypto.randomUUID(),
       logger,
