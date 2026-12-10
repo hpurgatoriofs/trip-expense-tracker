@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, primaryKey, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import {
+  check,
+  foreignKey,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  unique,
+} from "drizzle-orm/sqlite-core";
 
 // Times are stored as ISO 8601 UTC text, for example 2026-11-19T10:00:00.000Z.
 // The email is stored lower-cased; the CHECK enforces it at the database level.
@@ -107,5 +116,43 @@ export const expenseParticipants = sqliteTable(
     primaryKey({ columns: [table.expenseId, table.personId] }),
     check("expense_participants_share_nonnegative", sql`${table.shareCents} >= 0`),
     index("expense_participants_person_id").on(table.personId),
+  ],
+);
+
+// A payment is a recorded settle-up transfer from payer to payee (F6.R6, F6.R9). It belongs
+// to one trip and is removed with it (trip_id cascades, F2.R9). payer_id and payee_id are
+// composite foreign keys to people(trip_id, id), so a payment can only name people of its
+// own trip. They use NO ACTION, not CASCADE: the database refuses to delete a person who is
+// in a payment (F3.R9, F3.AC11). amount_cents is whole cents above zero. position orders
+// payments within a trip, newest first (F6.R9). created_at is ISO 8601 UTC.
+export const payments = sqliteTable(
+  "payments",
+  {
+    id: text("id").primaryKey(),
+    tripId: text("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    payerId: text("payer_id").notNull(),
+    payeeId: text("payee_id").notNull(),
+    position: integer("position").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    check("payments_amount_positive", sql`${table.amountCents} > 0`),
+    check("payments_payer_payee_differ", sql`${table.payerId} <> ${table.payeeId}`),
+    unique("payments_trip_position").on(table.tripId, table.position),
+    foreignKey({
+      name: "payments_payer_fk",
+      columns: [table.tripId, table.payerId],
+      foreignColumns: [people.tripId, people.id],
+    }).onDelete("no action"),
+    foreignKey({
+      name: "payments_payee_fk",
+      columns: [table.tripId, table.payeeId],
+      foreignColumns: [people.tripId, people.id],
+    }).onDelete("no action"),
+    index("payments_payer_id").on(table.payerId),
+    index("payments_payee_id").on(table.payeeId),
   ],
 );

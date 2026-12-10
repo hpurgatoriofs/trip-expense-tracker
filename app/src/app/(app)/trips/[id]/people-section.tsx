@@ -157,7 +157,7 @@ async function sendRemove(tripId: string, personId: string): Promise<RemoveOutco
   return "failed";
 }
 
-export function PeopleSection({ tripId }: { tripId: string }) {
+export function PeopleSection({ tripId, onChanged }: { tripId: string; onChanged?: () => void }) {
   const [request, setRequest] = useState<ListState>("loading");
 
   // Add form
@@ -220,6 +220,7 @@ export function PeopleSection({ tripId }: { tripId: string }) {
           ? { status: "loaded", people: [...previous.people, added] }
           : previous,
       );
+      onChanged?.();
     } else {
       // The typed name is kept so the user can correct it.
       setAddError(outcome.message);
@@ -285,6 +286,7 @@ export function PeopleSection({ tripId }: { tripId: string }) {
           : previous,
       );
       closeDialog();
+      onChanged?.();
       return;
     }
     if (outcome === "gone") {
@@ -292,6 +294,7 @@ export function PeopleSection({ tripId }: { tripId: string }) {
       returnFocusRef.current = null;
       closeDialog();
       void load();
+      onChanged?.();
       return;
     }
     // in_use: the person stays and the refusal is shown above the list (F3.R9, F3.AC10).

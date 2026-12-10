@@ -158,7 +158,7 @@ async function sendDelete(tripId: string, expenseId: string): Promise<DeleteOutc
   return "failed";
 }
 
-export function ExpensesSection({ tripId }: { tripId: string }) {
+export function ExpensesSection({ tripId, onChanged }: { tripId: string; onChanged?: () => void }) {
   const [request, setRequest] = useState<ListState>("loading");
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [formOpen, setFormOpen] = useState(false);
@@ -220,6 +220,7 @@ export function ExpensesSection({ tripId }: { tripId: string }) {
     });
     setFormOpen(false);
     headingRef.current?.focus();
+    onChanged?.();
   }
 
   function closeForm() {
@@ -288,12 +289,14 @@ export function ExpensesSection({ tripId }: { tripId: string }) {
           : previous,
       );
       closeDialog();
+      onChanged?.();
       return;
     }
     // gone: the row was deleted elsewhere. Close, and refresh the list with no message.
     returnFocusRef.current = null;
     closeDialog();
     void load();
+    onChanged?.();
   }
 
   return (

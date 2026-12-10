@@ -9,9 +9,11 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BalancesSection } from "./balances-section";
 import { DeleteTripDialog } from "./delete-trip-dialog";
 import { ExpensesSection } from "./expenses-section";
 import { PeopleSection } from "./people-section";
+import { SettleUpSection } from "./settle-up-section";
 import {
   BACK_TO_TRIPS_BUTTON,
   DELETE_FAILED_MESSAGE,
@@ -95,6 +97,9 @@ export function TripPage({ tripId }: { tripId: string }) {
   const [request, setRequest] = useState<TripRequest<TripSummary>>("loading");
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // Bumped after each expense or person change, so the Balances section refetches (F5.R9).
+  const [version, setVersion] = useState(0);
+  const handleChanged = useCallback(() => setVersion((previous) => previous + 1), []);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   // A ref guards against a second confirm before the disabled state renders.
@@ -199,8 +204,10 @@ export function TripPage({ tripId }: { tripId: string }) {
           onChoose={(choice) => void handleChoose(choice)}
           onClosed={handleClosed}
         />
-        <PeopleSection tripId={tripId} />
-        <ExpensesSection tripId={tripId} />
+        <PeopleSection tripId={tripId} onChanged={handleChanged} />
+        <ExpensesSection tripId={tripId} onChanged={handleChanged} />
+        <BalancesSection tripId={tripId} version={version} />
+        <SettleUpSection tripId={tripId} version={version} onChanged={handleChanged} />
       </div>
     );
   }
