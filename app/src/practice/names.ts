@@ -15,3 +15,20 @@ export function initials(name: string): string {
     .map((word) => Array.from(word)[0].toUpperCase())
     .join("");
 }
+
+/**
+ * Joins names for a sentence: "" for none, "Sam" for one, "Sam and Jo" for two,
+ * and "Sam, Alex and Jo" for three or more (no Oxford comma).
+ * Does not change `names`. F99.R3, F99.R4
+ */
+export function listNames(names: readonly string[]): string {
+  if (names.length === 0) {
+    return "";
+  }
+  if (names.length === 1) {
+    return names[0];
+  }
+  const head = names.slice(0, -1).join(", ");
+  const last = names[names.length - 1];
+  return `${head} and ${last}`;
+}
