@@ -6,6 +6,7 @@ import { createIronSessionStore } from "@/auth/iron-session-store";
 import { createExpenseStore } from "@/db/expense-store";
 import { createExpenseUsage } from "@/db/expense-usage";
 import { getDb } from "@/db/client";
+import { createPaymentReader } from "@/db/payment-reader";
 import { createPersonStore } from "@/db/person-store";
 import { createTripStore } from "@/db/trip-store";
 import { loadConfig } from "@/lib/config";
@@ -13,6 +14,7 @@ import { logger } from "@/lib/logger";
 import { makePersonUsage } from "@/services/person-usage";
 import type { ExpenseStore } from "@/ports/expense-store";
 import type { Logger } from "@/ports/logger";
+import type { PaymentReader } from "@/ports/payment-reader";
 import type { PersonStore } from "@/ports/person-store";
 import type { PersonUsage } from "@/ports/person-usage";
 import type { SessionStore } from "@/ports/session-store";
@@ -38,20 +40,28 @@ export type ExpenseDeps = PeopleDeps & {
   expenses: ExpenseStore;
 };
 
-let appDeps: ExpenseDeps | undefined;
+export type BalanceDeps = ExpenseDeps & {
+  /** Read side only until F6 (F5.R12). */
+  payments: PaymentReader;
+};
 
-// One object serves the trip, people and expense routes, so the session store and the database
-// handle are created once.
-function buildDeps(): ExpenseDeps {
+let appDeps: BalanceDeps | undefined;
+
+// One object serves the trip, people, expense and balance routes, so the session store and the
+// database handle are created once.
+function buildDeps(): BalanceDeps {
   if (!appDeps) {
     const db = getDb();
+    const trips = createTripStore(db);
     const people = createPersonStore(db);
     const expenses = createExpenseStore(db);
     appDeps = {
       session: createIronSessionStore(loadConfig()),
-      trips: createTripStore(db),
+      trips,
       people,
       expenses,
+      // F5: returns no payments until F6 adds the payment store.
+      payments: createPaymentReader(trips),
       // F3's stub is replaced: a person is in use when an expense names them (F4.AC19).
       usage: makePersonUsage({ expenses: createExpenseUsage(db) }),
       now: () => new Date(),
@@ -71,5 +81,9 @@ export function getPeopleDeps(): PeopleDeps {
 }
 
 export function getExpenseDeps(): ExpenseDeps {
+  return buildDeps();
+}
+
+export function getBalanceDeps(): BalanceDeps {
   return buildDeps();
 }
